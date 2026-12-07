@@ -2,7 +2,7 @@
 	by ALA
 --]]--
 
-local __version = 240911.1;
+local __version = 261201.0;
 
 local _G = _G;
 _G.__ala_meta__ = _G.__ala_meta__ or {  };
@@ -545,6 +545,10 @@ local __serializer = __ala_meta__.__serializer;
 		end
 		function E.CHAT_MSG_ADDON(F, event, ...)
 			local prefix, msg, channel, sender, target, zoneChannelID, localID, name, instanceID = ...;
+			--	受限期间附加消息参数可能是 secret，比较/拼接/查表都会出错，跳过。
+			if issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(sender) or issecretvalue(channel) then
+				return;
+			end
 			if prefix == STREAMER_PREFIX then
 				local name = strmatch(sender, "-") == nil and (sender .. "-" .. SELFREALMNAME_NOBLANK) or sender;
 				if __ala_meta__.__DEVHASH[name] ~= nil then

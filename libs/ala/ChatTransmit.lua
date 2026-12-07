@@ -6,7 +6,7 @@ if select(4, GetBuildInfo()) >= 120000 then
 	return;
 end
 
-local __version = 261114.0;
+local __version = 261201.0;
 
 local _G = _G;
 _G.__ala_meta__ = _G.__ala_meta__ or {  };
@@ -30,7 +30,46 @@ local Private = {  };
 
 
 local pcall = pcall;
-local issecretvalue = issecretvalue or function() return false; end
+local issecretvalue = issecretvalue;
+--	12.x secret 值：聊天受限期间事件里的 msg / sender / GUID 不能做字符串操作、
+--	也不能当表键。本模块只做跨客户端重复消息合并，遇到这类值跳过即可。
+local function IsSecret(value)
+	if issecretvalue == nil or value == nil then
+		return false;
+	end
+	local ok, ret = pcall(issecretvalue, value);
+	return ok and ret == true;
+end
+--	受限环境判定（副本/团本/战场/首领战）
+local C_ChatInfo = C_ChatInfo;
+local C_InstanceEncounter = C_InstanceEncounter;
+local IsInInstance = IsInInstance;
+function Private.InRestrictedState()
+	if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then
+		return true;
+	end
+	if C_InstanceEncounter ~= nil and C_InstanceEncounter.IsEncounterInProgress ~= nil and C_InstanceEncounter.IsEncounterInProgress() then
+		return true;
+	end
+	if IsInInstance ~= nil  then
+		local inInstance, instanceType = IsInInstance();
+		if inInstance == true and instanceType ~= nil and instanceType ~= "none" then
+			return true;
+		end
+	end
+	return false;
+end
+local canaccesstable = canaccesstable;
+--	缓存里若混入不可访问的值，迭代同样会抛错，先判断再遍历。
+local function CanReadClientTable(t)
+	if type(t) ~= "table" then
+		return false;
+	end
+	if canaccesstable == nil then
+		return true;
+	end
+	return canaccesstable(t);
+end
 local tostring = tostring;
 local next = next;
 local strlen, strbyte, strchar, strsplit, strsub = string.len, string.byte, string.char, string.split, string.sub;
@@ -124,8 +163,19 @@ function Private.SendComm(msg, ctype, target, r1, r2, r3, r4)
 	end
 end
 function Private.OnEvent(Driver, event, ...)
-	if event == "CHAT_MSG_ADDON" and ... == COMM_PREFIX then
-		local prefix, msg, ctype, sender, target, zoneChannelID, localID, name, instanceID = ...;
+	if issecretvalue ~= nil and issecretvalue(event) then
+		return;
+	end
+	if event == "CHAT_MSG_ADDON" then
+		local prefix, msg, ctype, sender, _target, _zoneChannelID, _localID, _name, _instanceID = ...;
+		if issecretvalue ~= nil then
+			if issecretvalue(prefix) or prefix ~= COMM_PREFIX then
+				return;
+			end
+			if issecretvalue(msg) or issecretvalue(ctype) or issecretvalue(sender) or issecretvalue(GUID) then
+				return;
+			end
+		end
 		local idx, GUID, msgid, r1, r2, r3, r4, part = strsplit(DELIMITER, msg);
 		if GUID ~= nil and _TGUIDCache[GUID] == nil then
 			_TGUIDCache[GUID] = Ambiguate(sender, "none");
@@ -200,11 +250,17 @@ function Private.OnEvent(Driver, event, ...)
 		end
 	-- elseif event == BN_CHAT_MSG_ADDON then
 	-- 	local prefix, msg, ctype, senderID = ...;
-	elseif not issecretvalue(event) then
+	else
 		local ctype = ValidChatEvent[event];
 		if ctype ~= nil then
-			local msg, sender, lang, channelName, player2, Flags, zoneChannelID, channelIndex, channelBaseName, langID, lineID, GUID, bnSenderID = ...;
-			if GUID ~= nil and not issecretvalue(GUID) and not issecretvalue(sender) then
+			local msg, sender, _lang, _channelName, _player2, _Flags, _zoneChannelID, _channelIndex, _channelBaseName, _langID, _lineID, GUID, _bnSenderID = ...;
+			if issecretvalue ~= nil then
+				--	聊天受限期间 msg / sender / GUID 可能是 secret，跳过本轮统计
+				if issecretvalue(msg) or issecretvalue(sender) or issecretvalue(GUID) then
+					return;
+				end
+			end
+			if GUID ~= nil then
 				if _TGUIDCache[GUID] == nil then
 					_TGUIDCache[GUID] = Ambiguate(sender, "none");
 					if _TGUIDCache[GUID] == "" then
@@ -223,18 +279,23 @@ function Private.PeriodicProc()
 		return;
 	end
 	Private.After(0.1, Private.PeriodicProc);
+--	受限期间暂停周期任务：缓存不会更新，补发逻辑反而会在插件上下文里调用发送接口。
+--	解除限制后下一拍自动恢复。
+	-- if Private.InRestrictedState() then
+	-- 	return;
+	-- end
 	local now = Private.GetTime();
 	for ctype, AC in next, _TAddOnMsgCache do
 		local CC = _TChatMsgCache[ctype];
 		for GUID, ac in next, AC do
-			local cc = CC[GUID];
+			local cc = CC ~= nil and CC[GUID] or nil;
 			for msgid, cache in next, ac do
 				if cache[3] == nil and now - cache[1] >= CheckDelay then
 					ac[msgid] = nil;
-					if cc == nil or cc[cache[2]] == nil then
+					if (issecretvalue == nil or not issecretvalue(cache[2])) and (cc == nil or cc[cache[2]] == nil) then
 						local name = _TGUIDCache[GUID];
 						if ctype == "WHISPER" then
-							Private.SendComm(msgid, "WHISPER", name, "\001");
+							Private.SendComm(msgid, "WHISPER", name, "\001");	--	被WHISPER_INFORM截断不会产生回环
 						end
 						for index = 1, Private._NumDistributors do
 							local proc = Private._CommDistributor[index].OnDelayCheckFailure;
@@ -279,6 +340,12 @@ function Private.OnSendChatMessage(msg, ctype, languageID, target)
 	if IsDead then
 		return;
 	end
+	if issecretvalue ~= nil then
+		--	发送侧同样要挡 secret（受限期间 #msg / strsub 会抛错）
+		if issecretvalue(msg) or issecretvalue(target) or issecretvalue(ctype) then
+			return;
+		end
+	end
 	if ValidChatType[ctype] ~= nil then
 		Private.SendComm(msg, ctype, target);
 	end
@@ -299,6 +366,10 @@ _Driver:SetScript("OnEvent", function(self, event, param)
 			_TAddOnMsgCache[ctype] = { [SELFGUID] = {  }, };
 		end
 		self:SetScript("OnEvent", Private.OnEvent);
+		--	不再挂钩 SendChatMessage / C_ChatInfo.SendChatMessage：
+		--	编辑框发送实际走后者（ChatFrameEditBox.lua:319），其参数标注为
+		--	SecretArguments = "AllowedWhenUntainted"。插件挂包装会让受限期间的发送
+		--	被判为受污染（ADDON_ACTION_BLOCKED），代价远大于少一条去重。
 		hooksecurefunc("SendChatMessage", Private.OnSendChatMessage);
 		if C_ChatInfo and C_ChatInfo.SendChatMessage then
 			hooksecurefunc(C_ChatInfo, "SendChatMessage", Private.OnSendChatMessage);

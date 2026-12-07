@@ -2,7 +2,7 @@
 	by ALA
 --]]--
 
-local __version = 261108;
+local __version = 261201;
 
 local _G = _G;
 _G.__ala_meta__ = _G.__ala_meta__ or {  };
@@ -43,6 +43,7 @@ end
 	-- local GetRegisteredAddonMessagePrefixes = C_ChatInfo ~= nil and C_ChatInfo.GetRegisteredAddonMessagePrefixes or GetRegisteredAddonMessagePrefixes;
 	local SendAddonMessage = C_ChatInfo ~= nil and C_ChatInfo.SendAddonMessage or SendAddonMessage;
 	local After = C_Timer.After;
+	local issecretvalue = issecretvalue or function() return false; end;
 	local GetPlayerInfoByGUID = GetPlayerInfoByGUID;
 	local UnitGUID = UnitGUID;
 	local UnitLevel = UnitLevel;
@@ -2213,6 +2214,10 @@ function __emulib.ProcV2Message(prefix, msg, channel, sender)
 	end
 end
 function __emulib.CHAT_MSG_ADDON(prefix, msg, channel, sender, target, zoneChannelID, localID, name, instanceID)
+--	受限期间附加消息参数可能是 secret，当表键或做字符串操作都会抛错，跳过。
+	if issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(sender) or issecretvalue(channel) then
+		return;
+	end
 	local PrefixSeq = COMM_PREFIX_HASH[prefix];
 	if PrefixSeq ~= nil then
 		if channel ~= "WHISPER" then
