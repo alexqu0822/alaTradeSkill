@@ -5845,7 +5845,7 @@ local function LF_AddOnCallback_Blizzard_TradeSkillUI(addon)
 				{ "CENTER", TradeSkillFrame, "TOPRIGHT", -51, -24, },
 			},
 			InputBoxLeft = {
-				{ "LEFT", TradeSearchInputBox, "LEFT", 0, 0, },
+				{ "LEFT", TradeSkillInputBox, "LEFT", 0, 0, },
 			},
 			InputBox = {
 				{ "RIGHT", TradeSkillIncrementButton, "CENTER", -16, 0, },
