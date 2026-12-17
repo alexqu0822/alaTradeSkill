@@ -2,7 +2,7 @@
 	by ALA
 --]]--
 
-local __version = 261201;
+local __version = 261215;
 
 local _G = _G;
 _G.__ala_meta__ = _G.__ala_meta__ or {  };
@@ -458,7 +458,7 @@ if CLIENT_MAJOR < 5 then
 		--local configID = C_Traits.GetConfigIDByTreeID(traitTreeID);
 		function __emulib.GetTalentData(class, inspect, group)
 			if not inspect then
-				local configID = C_ClassTalents.GetActiveConfigID();
+				local configID = C_SpecializationInfo.GetCombatConfigIDForSpecGroup(group);
 				local specIndex = C_SpecializationInfo.GetSpecialization(false, false, group);
 				if specIndex then
 					local specID = C_SpecializationInfo.GetSpecializationInfo(specIndex);

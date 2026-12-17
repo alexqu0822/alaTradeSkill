@@ -6,7 +6,7 @@ if select(4, GetBuildInfo()) >= 120000 then
 	return;
 end
 
-local __version = 261201.0;
+local __version = 261216.0;
 
 local _G = _G;
 _G.__ala_meta__ = _G.__ala_meta__ or {  };
@@ -31,45 +31,38 @@ local Private = {  };
 
 local pcall = pcall;
 local issecretvalue = issecretvalue;
---	12.x secret 值：聊天受限期间事件里的 msg / sender / GUID 不能做字符串操作、
---	也不能当表键。本模块只做跨客户端重复消息合并，遇到这类值跳过即可。
-local function IsSecret(value)
-	if issecretvalue == nil or value == nil then
-		return false;
-	end
-	local ok, ret = pcall(issecretvalue, value);
-	return ok and ret == true;
-end
---	受限环境判定（副本/团本/战场/首领战）
-local C_ChatInfo = C_ChatInfo;
-local C_InstanceEncounter = C_InstanceEncounter;
-local IsInInstance = IsInInstance;
-function Private.InRestrictedState()
-	if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then
-		return true;
-	end
-	if C_InstanceEncounter ~= nil and C_InstanceEncounter.IsEncounterInProgress ~= nil and C_InstanceEncounter.IsEncounterInProgress() then
-		return true;
-	end
-	if IsInInstance ~= nil  then
-		local inInstance, instanceType = IsInInstance();
-		if inInstance == true and instanceType ~= nil and instanceType ~= "none" then
-			return true;
-		end
-	end
-	return false;
-end
-local canaccesstable = canaccesstable;
---	缓存里若混入不可访问的值，迭代同样会抛错，先判断再遍历。
-local function CanReadClientTable(t)
-	if type(t) ~= "table" then
-		return false;
-	end
-	if canaccesstable == nil then
-		return true;
-	end
-	return canaccesstable(t);
-end
+-- --	12.x secret 值：聊天受限期间事件里的 msg / sender / GUID 不能做字符串操作、
+-- --	也不能当表键。本模块只做跨客户端重复消息合并，遇到这类值跳过即可。
+-- --	受限环境判定（副本/团本/战场/首领战）
+-- local C_ChatInfo = C_ChatInfo;
+-- local C_InstanceEncounter = C_InstanceEncounter;
+-- local IsInInstance = IsInInstance;
+-- function Private.InRestrictedState()
+-- 	if C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and C_ChatInfo.InChatMessagingLockdown() then
+-- 		return true;
+-- 	end
+-- 	if C_InstanceEncounter ~= nil and C_InstanceEncounter.IsEncounterInProgress ~= nil and C_InstanceEncounter.IsEncounterInProgress() then
+-- 		return true;
+-- 	end
+-- 	if IsInInstance ~= nil  then
+-- 		local inInstance, instanceType = IsInInstance();
+-- 		if inInstance == true and instanceType ~= nil and instanceType ~= "none" then
+-- 			return true;
+-- 		end
+-- 	end
+-- 	return false;
+-- end
+-- local canaccesstable = canaccesstable;
+-- --	缓存里若混入不可访问的值，迭代同样会抛错，先判断再遍历。
+-- local function CanReadClientTable(t)
+-- 	if type(t) ~= "table" then
+-- 		return false;
+-- 	end
+-- 	if canaccesstable == nil then
+-- 		return true;
+-- 	end
+-- 	return canaccesstable(t);
+-- end
 local tostring = tostring;
 local next = next;
 local strlen, strbyte, strchar, strsplit, strsub = string.len, string.byte, string.char, string.split, string.sub;
@@ -82,6 +75,18 @@ local IsAddonMessagePrefixRegistered = C_ChatInfo ~= nil and C_ChatInfo.IsAddonM
 local GetRegisteredAddonMessagePrefixes = C_ChatInfo ~= nil and C_ChatInfo.GetRegisteredAddonMessagePrefixes or GetRegisteredAddonMessagePrefixes;
 local SendAddonMessage = C_ChatInfo ~= nil and C_ChatInfo.SendAddonMessage or SendAddonMessage;
 local _G = _G;
+
+local _GetName;
+local _, _, _, toc = GetBuildInfo();
+if toc >= 16000 and toc < 20000 then
+	local UnitName = UnitName;
+	_GetName = function(unit)
+		local name, surname = UnitName(unit);
+		return name .. " " .. surname;
+	end
+else
+	_GetName = UnitName;
+end
 
 local IsDead = false;
 local SELFGUID = UnitGUID('player');
@@ -107,7 +112,7 @@ local _TChatMsgCache = {  };
 --	[ctype][GUID][msgid] = { time, msg, splitted, }
 local _TAddOnMsgCache = {  };
 local _TWhisperCache = {  };
-local _TGUIDCache = { [SELFGUID] = UnitName('player'), };
+local _TGUIDCache = { [SELFGUID] = _GetName('player'), };
 
 Private.Print = print;
 function Private.Debug(...)

@@ -21,23 +21,20 @@ MT.BuildEnv("!Pig");
 
 
 MT.RegsiterAuctionModOnLoad("!Pig", function()
-	local mod = {  };
-	mod.F_QueryPriceByName = function(name, num)
-		local PIGA = _G.PIGA;
-		if PIGA and PIGA["AHPlus"] then
-			local info = PIGA["AHPlus"]["CacheData"][CT.SELFREALM][name];
-			if info then
-				num = num or 1;
-				return info[2][#info[2]][1] * num;
+	if PIG then
+		local _, Data = unpack(PIG)
+		if Data and Data.GetAHCacheItemG then
+			local mod = {  };
+			local GetAHCacheItemG = Data.GetAHCacheItemG
+			mod.F_QueryPriceByName = GetAHCacheItemG;
+			mod.F_QueryPriceByID = function(id, num)
+				local name = mod.F_QueryNameByID(id);
+				if name then
+					return GetAHCacheItemG(name, num)
+				end
 			end
+			-- mod.F_OnDBUpdate = function() end
+			MT.AddAuctionMod("!Pig", mod);
 		end
 	end
-	mod.F_QueryPriceByID = function(id, num)
-		local name = mod.F_QueryNameByID(id);
-		if name then
-			return mod.F_QueryPriceByName(name, num);
-		end
-	end
-	-- mod.F_OnDBUpdate = function() end
-	MT.AddAuctionMod("!Pig", mod);
 end);

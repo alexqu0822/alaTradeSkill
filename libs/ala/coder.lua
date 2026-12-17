@@ -270,40 +270,15 @@ local issecretvalue = issecretvalue or function() return false; end
 local UnitGUID, UnitIsPlayer = UnitGUID, UnitIsPlayer;
 local GameTooltip = GameTooltip;
 
---	受限上下文里 tip:GetUnit() 可能返回 secret 字符串，直接传给 UnitGUID / UnitIsPlayer
---	会抛错，统一走下面的安全封装。
-local function IsSecret(value)
-	if value == nil then
-		return false;
-	end
-	local ok, secret = pcall(issecretvalue, value);
-	return ok and secret == true;
-end
-local function UnitGUIDSafe(unit)
-	if unit == nil or IsSecret(unit) then
-		return nil;
-	end
-	local ok, GUID = pcall(UnitGUID, unit);
-	if ok then
-		return GUID;
-	end
-	return nil;
-end
-local function UnitIsPlayerSafe(unit)
-	if unit == nil or IsSecret(unit) then
-		return false;
-	end
-	local ok, isPlayer = pcall(UnitIsPlayer, unit);
-	return ok and isPlayer == true;
-end
-
 
 local function ModelWrap_OnUpdate(_F, elasped)
 	local _, unit = GameTooltip:GetUnit();
-	local GUID = UnitGUIDSafe(unit);
-	if GUID == nil or not UnitIsPlayerSafe(unit) then
+	if unit == nil or issecretvalue(unit) then
+		__coder.Wrap:Hide();
+	elseif UnitIsPlayer(unit) then
 		__coder.Wrap:Hide();
 	else
+		local GUID = UnitGUID(unit);
 		if DEVELOPER[GUID] == nil then
 			__coder.Wrap:Hide();
 		end
@@ -346,12 +321,15 @@ end
 
 local function CheckTooltip(tip)
 	local _, unit = tip:GetUnit();
-	local GUID = UnitGUIDSafe(unit);
+	if unit == nil or issecretvalue(unit) then
+		return;
+	end
+	local GUID = UnitGUID(unit);
 	if GUID == nil then
 		return;
 	end
 	local key = DEVELOPER[GUID];
-	if key ~= nil and UnitIsPlayerSafe(unit) and tip:IsVisible() then
+	if key ~= nil and UnitIsPlayer(unit) and tip:IsVisible() then
 		tip:AddLine(TITLELIST[key] or "", 1, 0, 1);
 		if not tip.fadeOut then
 			tip:Show();
